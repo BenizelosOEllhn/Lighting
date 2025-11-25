@@ -1,0 +1,69 @@
+#version 330 core
+
+layout(location = 0) in vec3 vertexPosition_modelspace;
+layout(location = 1) in vec3 vertexNormal_modelspace;
+layout(location = 2) in vec2 vertexUV;
+
+uniform vec4 Ka_uniform;
+uniform vec4 Kd_uniform;
+uniform vec4 Ks_uniform;
+uniform float Ns_uniform;
+
+out vec4 vertex_color;
+
+uniform mat4 P;
+uniform mat4 V;
+uniform mat4 M;
+uniform vec3 light_position_worldspace;
+
+uniform sampler2D diffuseColorSampler;
+uniform sampler2D specularColorSampler;
+
+void main()
+{
+    gl_Position = P * V * M * vec4(vertexPosition_modelspace, 1);
+
+    // === Μετασχηματισμοί σε camera space ===
+    vec4 vertex_position_cameraspace = V * M * vec4(vertexPosition_modelspace, 1);
+    vec4 vertex_normal_cameraspace   = V * M * vec4(vertexNormal_modelspace, 0);
+    vec4 light_position_cameraspace  = V * vec4(light_position_worldspace, 1);
+
+    vec4 Ka = Ka_uniform;
+    vec4 Kd = Kd_uniform;
+    vec4 Ks = Ks_uniform;
+    float Ns = Ns_uniform;
+
+    // === Φωτισμός ===
+
+    // Ambient
+    vec4 La = vec4(1,1,1,1);
+    vec4 Ia = La * Ka;
+
+    // Diffuse
+    vec4 L = normalize(light_position_cameraspace - vertex_position_cameraspace);
+    vec4 N = normalize(vertex_normal_cameraspace);
+
+    float cosTheta = clamp(dot(N, L), 0, 1);
+    vec4 Ld = vec4(1,1,1,1);
+    vec4 Id = Ld * Kd * cosTheta;
+
+    // Specular
+    vec4 R = reflect(-L, N);
+    vec4 E = normalize(vec4(0,0,0,1) - vertex_position_cameraspace);
+
+    float cosAlpha = clamp(dot(E, R), 0, 1);
+    vec4 Ls = vec4(1,1,1,1);
+    vec4 Is = Ls * Ks * pow(cosAlpha, Ns);
+
+    // Attenuation
+    float light_power = 400.0;
+    float d = length(light_position_cameraspace - vertex_position_cameraspace);
+    float attenuation = 1 / (1 + (d*d)/light_power);
+
+    Id *= attenuation;
+    Is *= attenuation;
+
+    // === Συνολικό χρώμα ===
+    vertex_color = Ia + Id + Is;
+}
+
